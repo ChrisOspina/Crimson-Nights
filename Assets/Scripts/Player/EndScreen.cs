@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -7,13 +8,15 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // The end-of-level card: fades to black (after a beat, so the exit's last line can be read), then shows the
-// title, a line, the run's stats (RunStats) and Play Again / Quit. Builds its own canvas and, if the scene has
+// title, a line, the run's stats (RunStats) and Play Again / Main Menu / Quit. Builds its own canvas and, if the scene has
 // none, an EventSystem, so it needs no scene wiring. Works with the mouse or a gamepad.
 public class EndScreen : MonoBehaviour
 {
 	private const float HoldTime = 2.5f;
 	private const float FadeTime = 1.5f;
 	private const float CardFadeTime = 1f;
+	// the title scene; its button only appears if this scene is in the build
+	private const string MenuSceneName = "MainMenu";
 
 	private static readonly Color Blood = new Color(0.75f, 0.06f, 0.08f);
 	private static readonly Color Bone = new Color(0.9f, 0.86f, 0.8f);
@@ -74,6 +77,11 @@ public class EndScreen : MonoBehaviour
 		SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 	}
 
+	private void GoToMainMenu()
+	{
+		SceneManager.LoadScene(MenuSceneName);
+	}
+
 	private void Quit()
 	{
 #if UNITY_EDITOR
@@ -128,10 +136,14 @@ public class EndScreen : MonoBehaviour
 		Text statsText = AddText(card, font, stats, 30, Bone, -20f, 140f);
 		statsText.lineSpacing = 1.3f;
 
-		_playAgain = AddButton(card, font, "Play Again", -170f, PlayAgain);
-		Button quit = AddButton(card, font, "Quit", -240f, Quit);
-		// explicit up/down, so a pad moves between the two
-		SetVerticalNavigation(_playAgain, quit);
+		var buttons = new List<Button> { AddButton(card, font, "Play Again", 0f, PlayAgain) };
+		if (Application.CanStreamedLevelBeLoaded(MenuSceneName)) buttons.Add(AddButton(card, font, "Main Menu", 0f, GoToMainMenu));
+		buttons.Add(AddButton(card, font, "Quit", 0f, Quit));
+		for (int i = 0; i < buttons.Count; i++)
+			((RectTransform)buttons[i].transform).anchoredPosition = new Vector2(0f, -170f - 70f * i);
+		_playAgain = buttons[0];
+		// explicit up/down, so a pad moves through them in order
+		SetVerticalNavigation(buttons);
 
 		cardGO.SetActive(false);
 	}
@@ -192,11 +204,17 @@ public class EndScreen : MonoBehaviour
 		return button;
 	}
 
-	private static void SetVerticalNavigation(Button top, Button bottom)
+	private static void SetVerticalNavigation(List<Button> buttons)
 	{
-		var navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnDown = bottom };
-		top.navigation = navigation;
-		bottom.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnUp = top };
+		for (int i = 0; i < buttons.Count; i++)
+		{
+			buttons[i].navigation = new Navigation
+			{
+				mode = Navigation.Mode.Explicit,
+				selectOnUp = i > 0 ? buttons[i - 1] : null,
+				selectOnDown = i < buttons.Count - 1 ? buttons[i + 1] : null,
+			};
+		}
 	}
 
 	private static void Stretch(RectTransform rect)

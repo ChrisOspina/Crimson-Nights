@@ -441,7 +441,10 @@ public static class MuseumBuilder
 		var startSounds = new List<AudioSource> { chime };
 		foreach (float x in new[] { -11.9f, 11.9f })
 		{
-			startSounds.Add(AddSound(room, "GlassBreak", new Vector3(x, 4.8f, 7f), GlassBreakClip, 1f, 3f, 35f, false));
+			AudioSource glass = AddSound(room, "GlassBreak", new Vector3(x, 4.8f, 7f), GlassBreakClip, 1f, 3f, 35f, false);
+			// the shards fly into the room, away from the wall
+			AddGlassBurst(glass.transform, new Vector3(-Mathf.Sign(x), 0f, 0f), 35);
+			startSounds.Add(glass);
 		}
 		GameObject key = CreateKeyPickup(room, wingKey, new Vector3(0f, 0f, 2f));
 		CreateEncounter(room, "GalleryEncounter", new Vector3(0f, 1.5f, -10.5f), new Vector3(24f, 3f, 3f), enemyPrefab,
@@ -712,6 +715,7 @@ public static class MuseumBuilder
 		if (countessPrefab != null)
 		{
 			AudioSource shatter = AddSound(room, "PortraitShatter", new Vector3(0f, floor + 2.4f, 38.2f), GlassBreakClip, 1f, 2f, 30f, false);
+			AddGlassBurst(shatter.transform, Vector3.back, 50);
 			Encounter boss = CreateEncounter(room, "CountessEncounter", new Vector3(0f, floor + 1.5f, 33f), new Vector3(12f, 3f, 1.5f), countessPrefab,
 				new[] { new Vector3(0f, floor, portraitFront - CountessSpawnClearance) }, archiveDoor,
 				"The portrait's glass bursts outwards. Something climbs down out of the frame.",
@@ -1074,6 +1078,15 @@ public static class MuseumBuilder
 
 	// A sound at `position`, fading out linearly between `minDistance` and `maxDistance` (2D when
 	// `maxDistance` is 0). Loops play through AmbientLoop; one-shots wait for a script to play them
+	// glass shards under a shatter sound, thrown along `direction`; the Encounter plays them with the sound
+	private static void AddGlassBurst(Transform sound, Vector3 direction, int count)
+	{
+		var glass = new GameObject("GlassShards");
+		glass.transform.SetParent(sound, false);
+		glass.transform.rotation = Quaternion.LookRotation(direction);
+		PrototypeArenaBuilder.AddGlassBurst(glass, count);
+	}
+
 	private static AudioSource AddSound(Transform parent, string name, Vector3 position, string clipName, float volume, float minDistance, float maxDistance, bool loop)
 	{
 		var source = new GameObject(name).AddComponent<AudioSource>();

@@ -22,7 +22,7 @@ public class Encounter : MonoBehaviour
 	public string ClearedMessage;
 
 	[Header("Sounds")]
-	[Tooltip("Played once as the encounter starts (a clock striking, glass breaking)")]
+	[Tooltip("Played once as the encounter starts (a clock striking, glass breaking). Any ParticleSystem on or under a sound's object plays with it (the glass of a shattering window)")]
 	public AudioSource[] StartSounds;
 
 	[Header("Reward")]
@@ -71,7 +71,13 @@ public class Encounter : MonoBehaviour
 		{
 			foreach (AudioSource sound in StartSounds)
 			{
-				if (sound != null) sound.Play();
+				if (sound == null) continue;
+				sound.Play();
+				foreach (ParticleSystem effect in sound.GetComponentsInChildren<ParticleSystem>(true))
+				{
+					effect.gameObject.SetActive(true);
+					effect.Play(false);
+				}
 			}
 		}
 		if (_player != null) _player.ShowMessage(StartMessage);

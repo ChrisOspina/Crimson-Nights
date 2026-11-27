@@ -169,7 +169,7 @@ public class Firearm : MonoBehaviour
 					_pelletHits[health] = hits;
 				}
 
-				SpawnImpact(hit.point, health != null ? new Color(1f, 0.2f, 0.2f) : new Color(1f, 0.85f, 0.5f));
+				SpawnImpact(hit, health != null);
 			}
 
 			SpawnTracer(tracerStart, end);
@@ -192,6 +192,7 @@ public class Firearm : MonoBehaviour
 		if (anyHit && Data.ImpactClip != null) AudioSource.PlayClipAtPoint(Data.ImpactClip, firstHitPoint);
 
 		StartCoroutine(FlashMuzzle());
+		FX.Spawn(Data.MuzzleFX, Muzzle);
 		EjectCasing();
 		PlayClip(Data.FireClip);
 		_kick = 1f;
@@ -255,8 +256,12 @@ public class Firearm : MonoBehaviour
 		_muzzleFlash = new GameObject("MuzzleFlash");
 		_muzzleFlash.transform.SetParent(Muzzle, false);
 
-		GameObject quad = CreateFxCube("Flash", new Color(1f, 0.8f, 0.4f), 0.12f);
-		quad.transform.SetParent(_muzzleFlash.transform, false);
+		// the particle MuzzleFX replaces the placeholder cube; the light stays either way
+		if (Data.MuzzleFX == null)
+		{
+			GameObject quad = CreateFxCube("Flash", new Color(1f, 0.8f, 0.4f), 0.12f);
+			quad.transform.SetParent(_muzzleFlash.transform, false);
+		}
 
 		Light flashLight = _muzzleFlash.AddComponent<Light>();
 		flashLight.type = LightType.Point;
@@ -310,10 +315,17 @@ public class Firearm : MonoBehaviour
 		Destroy(tracer, Data.TracerDuration);
 	}
 
-	private void SpawnImpact(Vector3 point, Color color)
+	private void SpawnImpact(RaycastHit hit, bool hitHealth)
 	{
-		GameObject impact = CreateFxCube("Impact", color, 0.08f);
-		impact.transform.position = point;
+		if (Data.ImpactFX != null)
+		{
+			// anything with Health (enemies) shows its own blood, so sparks are for walls, floors and props
+			if (!hitHealth) FX.Spawn(Data.ImpactFX, hit.point + hit.normal * 0.02f, hit.normal);
+			return;
+		}
+
+		GameObject impact = CreateFxCube("Impact", hitHealth ? new Color(1f, 0.2f, 0.2f) : new Color(1f, 0.85f, 0.5f), 0.08f);
+		impact.transform.position = hit.point;
 		impact.transform.rotation = UnityEngine.Random.rotation;
 		Destroy(impact, 0.4f);
 	}

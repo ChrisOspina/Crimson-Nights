@@ -44,6 +44,10 @@ public class FirearmData : ScriptableObject
 	public float TracerDuration = 0.05f;
 	public float KickDistance = 0.08f;
 	public float KickAngle = 8f;
+	[Tooltip("Particle burst parented to the Muzzle on each shot (its +Z along the barrel). Without it, a placeholder cube flashes")]
+	public GameObject MuzzleFX;
+	[Tooltip("Particle burst where a shot hits a surface (its +Z along the surface normal). Enemies bleed their own HitFX instead. Without it, placeholder cubes mark hits")]
+	public GameObject ImpactFX;
 
 	[Header("Rounds (optional)")]
 	[Tooltip("Spent round (with a Rigidbody and Casing) thrown from the Firearm's EjectPort after each shot")]

@@ -78,6 +78,9 @@ public static class PrototypeArenaBuilder
 	private const string BloodHitPath = "Assets/Prefabs/FX/Blood_Hit.prefab";
 	private const string BloodDeathPath = "Assets/Prefabs/FX/Blood_Death.prefab";
 	private const string BloodBitePath = "Assets/Prefabs/FX/Blood_Bite.prefab";
+	private const string RevolverMuzzlePath = "Assets/Prefabs/FX/Muzzle_Revolver.prefab";
+	private const string ShotgunMuzzlePath = "Assets/Prefabs/FX/Muzzle_Shotgun.prefab";
+	private const string ImpactSparksPath = "Assets/Prefabs/FX/Impact_Sparks.prefab";
 	// turn the model if it ends up facing away from where it walks
 	private const float VampireModelYaw = 0f;
 	private const string MaterialFolder = "Assets/Materials/Proto";
@@ -139,6 +142,15 @@ public static class PrototypeArenaBuilder
 		if (shotgunData.ImpactClip == null) shotgunData.ImpactClip = LoadClip("finntastico-impact-152508.mp3");
 		if (shotgunData.FireClip == null) shotgunData.FireClip = LoadClip("shotgun.mp3");
 		if (shotgunData.ReloadClip == null) shotgunData.ReloadClip = LoadClip("freesound_community-realistic-shotgun-cocking-sound-38640.mp3");
+		EditorUtility.SetDirty(shotgunData);
+
+		// particle muzzle flashes and surface impacts, made once (delete a prefab to remake it)
+		if (revolverData.MuzzleFX == null) revolverData.MuzzleFX = GetOrCreateMuzzlePrefab(RevolverMuzzlePath, 0.16f, 7);
+		if (shotgunData.MuzzleFX == null) shotgunData.MuzzleFX = GetOrCreateMuzzlePrefab(ShotgunMuzzlePath, 0.28f, 16);
+		GameObject impactSparks = GetOrCreateImpactPrefab(ImpactSparksPath);
+		if (revolverData.ImpactFX == null) revolverData.ImpactFX = impactSparks;
+		if (shotgunData.ImpactFX == null) shotgunData.ImpactFX = impactSparks;
+		EditorUtility.SetDirty(revolverData);
 		EditorUtility.SetDirty(shotgunData);
 
 		MeleeData meleeData = GetOrCreateAsset<MeleeData>(MeleeDataPath, out bool meleeCreated);
@@ -625,6 +637,201 @@ public static class PrototypeArenaBuilder
 		GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
 		Object.DestroyImmediate(root);
 		return prefab;
+	}
+
+	// A transparent URP particle material lit by nothing, coloured by each particle. `additive` glows (sparks,
+	// flashes), otherwise it alpha-blends (dust, glass). `textured` uses the soft default particle dot; without
+	// it particles are flat shapes (glass shards). Made once
+	public static Material GetOrCreateParticleMaterial(string name, bool additive, bool textured)
+	{
+		string path = $"{MaterialFolder}/{name}.mat";
+		var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+		if (existing != null) return existing;
+
+		EnsureFolder(MaterialFolder);
+		var material = new Material(Shader.Find(FxShader));
+		if (textured)
+		{
+			var dot = AssetDatabase.GetBuiltinExtraResource<Texture2D>("Default-Particle.psd");
+			if (dot != null) material.SetTexture("_BaseMap", dot);
+		}
+		var one = (float)UnityEngine.Rendering.BlendMode.One;
+		var oneMinusSrcAlpha = (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha;
+		material.SetColor("_BaseColor", Color.white);
+		material.SetFloat("_Surface", 1f);
+		material.SetFloat("_Blend", additive ? 2f : 0f);
+		material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+		material.SetFloat("_DstBlend", additive ? one : oneMinusSrcAlpha);
+		material.SetFloat("_SrcBlendAlpha", one);
+		material.SetFloat("_DstBlendAlpha", additive ? one : oneMinusSrcAlpha);
+		material.SetFloat("_ZWrite", 0f);
+		material.SetFloat("_Cull", 0f); // both sides, for spinning shards
+		material.SetOverrideTag("RenderType", "Transparent");
+		material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+		material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+		AssetDatabase.CreateAsset(material, path);
+		return material;
+	}
+
+	// Adds a one-shot burst to `go`: `count` particles thrown along +Z in a cone, shrinking (or growing) to
+	// `endSize` and fading out at the end of their lives. `stretch` draws them as streaks along their motion,
+	// `mesh` as spinning 3D shapes. With `collide` they bounce off Default-layer geometry. Destroys its object
+	// when done (callers that keep the object set stopAction back)
+	public static ParticleSystem AddBurst(GameObject go, Material material, int count, float coneAngle, Vector2 speed,
+		Vector2 size, Vector2 lifetime, Color colorA, Color colorB, float gravity = 0f, bool stretch = false,
+		bool localSpace = false, float endSize = 0.4f, bool collide = false, float bounce = 0f, Mesh mesh = null)
+	{
+		var particles = go.AddComponent<ParticleSystem>();
+		particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+		ParticleSystem.MainModule main = particles.main;
+		main.duration = Mathf.Max(0.05f, lifetime.y);
+		main.loop = false;
+		main.playOnAwake = true;
+		main.startLifetime = new ParticleSystem.MinMaxCurve(lifetime.x, lifetime.y);
+		main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
+		main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
+		main.startColor = new ParticleSystem.MinMaxGradient(colorA, colorB);
+		main.gravityModifier = gravity;
+		main.simulationSpace = localSpace ? ParticleSystemSimulationSpace.Local : ParticleSystemSimulationSpace.World;
+		main.stopAction = ParticleSystemStopAction.Destroy;
+		main.maxParticles = count * 2;
+		if (mesh != null)
+		{
+			main.startRotation3D = true;
+			main.startRotationX = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+			main.startRotationY = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+			main.startRotationZ = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+		}
+		else if (!stretch)
+		{
+			main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+		}
+
+		ParticleSystem.EmissionModule emission = particles.emission;
+		emission.rateOverTime = 0f;
+		emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
+
+		ParticleSystem.ShapeModule shape = particles.shape;
+		shape.shapeType = ParticleSystemShapeType.Cone;
+		shape.angle = coneAngle;
+		shape.radius = 0.02f;
+
+		ParticleSystem.SizeOverLifetimeModule sizeOverLife = particles.sizeOverLifetime;
+		sizeOverLife.enabled = true;
+		sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, endSize));
+
+		ParticleSystem.ColorOverLifetimeModule fade = particles.colorOverLifetime;
+		fade.enabled = true;
+		var gradient = new Gradient();
+		gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+			new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
+		fade.color = gradient;
+
+		if (mesh != null)
+		{
+			ParticleSystem.RotationOverLifetimeModule spin = particles.rotationOverLifetime;
+			spin.enabled = true;
+			spin.separateAxes = true;
+			spin.x = new ParticleSystem.MinMaxCurve(-8f, 8f);
+			spin.y = new ParticleSystem.MinMaxCurve(-8f, 8f);
+			spin.z = new ParticleSystem.MinMaxCurve(-8f, 8f);
+		}
+
+		if (collide)
+		{
+			ParticleSystem.CollisionModule collision = particles.collision;
+			collision.enabled = true;
+			collision.type = ParticleSystemCollisionType.World;
+			collision.mode = ParticleSystemCollisionMode.Collision3D;
+			collision.collidesWith = 1 << 0;
+			collision.dampen = bounce > 0f ? 0.4f : 1f;
+			collision.bounce = bounce;
+			collision.lifetimeLoss = 0f;
+			collision.radiusScale = 0.5f;
+			collision.quality = ParticleSystemCollisionQuality.Medium;
+		}
+
+		var renderer = go.GetComponent<ParticleSystemRenderer>();
+		renderer.sharedMaterial = material;
+		if (mesh != null)
+		{
+			renderer.renderMode = ParticleSystemRenderMode.Mesh;
+			renderer.mesh = mesh;
+		}
+		else if (stretch)
+		{
+			renderer.renderMode = ParticleSystemRenderMode.Stretch;
+			renderer.velocityScale = 0.03f;
+			renderer.lengthScale = 1f;
+		}
+		else
+		{
+			renderer.renderMode = ParticleSystemRenderMode.Billboard;
+		}
+		renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+		renderer.receiveShadows = false;
+		return particles;
+	}
+
+	// a quick flare that rides with the gun, plus sparks thrown out of the barrel. The sparks are the root, as
+	// they outlive the flare and the root's Destroy takes the whole effect
+	private static GameObject GetOrCreateMuzzlePrefab(string path, float flareSize, int sparkCount)
+	{
+		var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+		if (existing != null) return existing;
+
+		EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
+		Material glow = GetOrCreateParticleMaterial("FX_Spark", true, true);
+		var root = new GameObject(System.IO.Path.GetFileNameWithoutExtension(path));
+		AddBurst(root, glow, sparkCount, 14f, new Vector2(3f, 8f), new Vector2(0.012f, 0.025f), new Vector2(0.06f, 0.14f),
+			new Color(1f, 0.85f, 0.45f), new Color(1f, 0.55f, 0.15f), 0.3f, stretch: true);
+
+		var flare = new GameObject("Flare");
+		flare.transform.SetParent(root.transform, false);
+		AddBurst(flare, glow, 2, 0f, Vector2.zero, new Vector2(flareSize * 0.7f, flareSize), new Vector2(0.04f, 0.06f),
+			new Color(1f, 0.9f, 0.6f), new Color(1f, 0.6f, 0.25f), localSpace: true, endSize: 1.4f);
+
+		GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+		Object.DestroyImmediate(root);
+		return prefab;
+	}
+
+	// a puff of grey dust off the surface with a spray of sparks that bounce. Dust is the root, being the
+	// longest-lived
+	private static GameObject GetOrCreateImpactPrefab(string path)
+	{
+		var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+		if (existing != null) return existing;
+
+		EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
+		var root = new GameObject(System.IO.Path.GetFileNameWithoutExtension(path));
+		AddBurst(root, GetOrCreateParticleMaterial("FX_Dust", false, true), 4, 30f, new Vector2(0.3f, 0.9f),
+			new Vector2(0.08f, 0.16f), new Vector2(0.5f, 0.9f), new Color(0.35f, 0.32f, 0.3f, 0.5f),
+			new Color(0.5f, 0.47f, 0.44f, 0.35f), -0.05f, endSize: 2.5f);
+
+		var sparks = new GameObject("Sparks");
+		sparks.transform.SetParent(root.transform, false);
+		AddBurst(sparks, GetOrCreateParticleMaterial("FX_Spark", true, true), 10, 40f, new Vector2(2f, 5f),
+			new Vector2(0.01f, 0.02f), new Vector2(0.1f, 0.3f), new Color(1f, 0.8f, 0.4f), new Color(1f, 0.55f, 0.2f),
+			1.2f, stretch: true, collide: true, bounce: 0.3f);
+
+		GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+		Object.DestroyImmediate(root);
+		return prefab;
+	}
+
+	// Glass shards burst along `go`'s +Z, spinning, then falling and skittering on the floor. Waits to be
+	// played (Encounter plays it with its start sound) and stays in the scene afterwards
+	public static void AddGlassBurst(GameObject go, int count)
+	{
+		Mesh quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+		ParticleSystem glass = AddBurst(go, GetOrCreateParticleMaterial("FX_Glass", false, false), count, 50f,
+			new Vector2(1.5f, 4f), new Vector2(0.03f, 0.09f), new Vector2(1.5f, 2.5f), new Color(0.8f, 0.9f, 1f, 0.75f),
+			new Color(0.6f, 0.7f, 0.8f, 0.5f), 1.5f, endSize: 0.8f, collide: true, bounce: 0.25f, mesh: quad);
+		ParticleSystem.MainModule main = glass.main;
+		main.playOnAwake = false;
+		main.stopAction = ParticleSystemStopAction.None;
 	}
 
 	// the mesh bounds of a model's active renderers (skinned ones in their bind pose), in `space`
