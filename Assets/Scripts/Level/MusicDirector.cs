@@ -1,10 +1,14 @@
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Exploration music: one looping track at a time, crossfaded when the player walks into a MusicZone. It fades
 // out while any Encounter is being fought (so ambush sounds and the Countess's own music have the room) and
 // comes back once every started fight is cleared. Fades run on unscaled time, so slow motion doesn't stall them.
 public class MusicDirector : MonoBehaviour
 {
+	[Tooltip("Mixer group the music plays through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup MusicOutput;
+
 	public static MusicDirector Instance { get; private set; }
 
 	[Tooltip("Playing from the start (the corridor and gallery)")]
@@ -83,6 +87,7 @@ public class MusicDirector : MonoBehaviour
 	private AudioSource CreateSource()
 	{
 		var source = gameObject.AddComponent<AudioSource>();
+		source.outputAudioMixerGroup = MusicOutput;
 		source.playOnAwake = false;
 		source.loop = true;
 		source.spatialBlend = 0f;

@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.AI;
 
 // The Countess Ilse Morvayne, the slice's mini-boss. She's an EnemyController like a thrall (her Strike and
@@ -15,6 +16,12 @@ using UnityEngine.AI;
 [RequireComponent(typeof(EnemyController))]
 public class CountessBoss : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
+	[Tooltip("Mixer group her boss music plays through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup MusicOutput;
+
 	public string DisplayName = "Countess Ilse Morvayne";
 
 	[Header("Intro")]
@@ -78,6 +85,7 @@ public class CountessBoss : MonoBehaviour
 		_colliders = GetComponentsInChildren<Collider>(true);
 
 		_voice = gameObject.AddComponent<AudioSource>();
+		_voice.outputAudioMixerGroup = Output;
 		_voice.playOnAwake = false;
 		_voice.spatialBlend = 1f;
 		_voice.minDistance = 4f;
@@ -85,6 +93,7 @@ public class CountessBoss : MonoBehaviour
 
 		// on a child, so it keeps fading while the body lies there after death
 		_music = new GameObject("Music").AddComponent<AudioSource>();
+		_music.outputAudioMixerGroup = MusicOutput;
 		_music.transform.SetParent(transform, false);
 		_music.playOnAwake = false;
 		_music.loop = true;
@@ -289,7 +298,7 @@ public class CountessBoss : MonoBehaviour
 
 	private void PlayAt(AudioClip clip, Vector3 position)
 	{
-		if (clip != null) AudioSource.PlayClipAtPoint(clip, position);
+		OneShotSound.PlayAt(clip, position, Output);
 	}
 
 	private IEnumerator FadeMusic(float target, float time)

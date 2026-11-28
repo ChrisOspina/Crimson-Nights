@@ -1,12 +1,16 @@
 using System;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Looks for an Interactable under the crosshair and uses it when Interact is pressed. Also owns the
 // reading state for Readables: pressing Interact again, looking away or walking off closes the text.
 [RequireComponent(typeof(StarterAssetsInputs))]
 public class PlayerInteractor : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public float Range = 2.5f;
 	[Tooltip("Thickness of the look ray, so small objects are easy to target")]
 	public float Radius = 0.12f;
@@ -38,6 +42,7 @@ public class PlayerInteractor : MonoBehaviour
 
 		// 2D source for interface sounds (page turns, key pickups)
 		_audio = gameObject.AddComponent<AudioSource>();
+		_audio.outputAudioMixerGroup = Output;
 		_audio.playOnAwake = false;
 		_audio.spatialBlend = 0f;
 	}

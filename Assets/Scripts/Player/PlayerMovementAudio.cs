@@ -1,10 +1,14 @@
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Plays footstep and land sounds for the FirstPersonController.
 [RequireComponent(typeof(FirstPersonController))]
 public class PlayerMovementAudio : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	[Header("Clips")]
 	public AudioClip[] FootstepClips;
 	public AudioClip LandClip;
@@ -44,6 +48,7 @@ public class PlayerMovementAudio : MonoBehaviour
 			_audioSource.playOnAwake = false;
 			_audioSource.spatialBlend = 0f; // 2D, it's the player's own sounds
 		}
+		if (Output != null) _audioSource.outputAudioMixerGroup = Output;
 	}
 
 	// LateUpdate so we read the controller's state after its Update has run

@@ -1,11 +1,15 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.SceneManagement;
 
 // On death: freeze the player, scream, show "YOU DIED", then reload the scene.
 [RequireComponent(typeof(Health))]
 public class PlayerDeath : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public float ReloadDelay = 2f;
 	[Tooltip("Played once, in 2D, as the player dies. Keep it shorter than ReloadDelay or the reload cuts it off")]
 	public AudioClip DeathClip;
@@ -28,6 +32,7 @@ public class PlayerDeath : MonoBehaviour
 		if (DeathClip != null)
 		{
 			var source = gameObject.AddComponent<AudioSource>();
+			source.outputAudioMixerGroup = Output;
 			source.spatialBlend = 0f;
 			source.PlayOneShot(DeathClip);
 		}

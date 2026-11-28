@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.AI;
 
 // Prototype melee enemy (Vampire Thrall stand-in): chase, then one of two telegraphed attacks, then recover.
@@ -12,6 +13,9 @@ using UnityEngine.AI;
 [RequireComponent(typeof(Health))]
 public class EnemyController : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public enum State { Idle, Chase, WindUp, Lunge, Recover, Stagger, Dead, Scripted }
 
 	public EnemyData Data;
@@ -76,6 +80,7 @@ public class EnemyController : MonoBehaviour
 		if (Data.ShriekClips != null && Data.ShriekClips.Length > 0)
 		{
 			_voice = gameObject.AddComponent<AudioSource>();
+			_voice.outputAudioMixerGroup = Output;
 			_voice.playOnAwake = false;
 			_voice.spatialBlend = 1f;
 			_voice.minDistance = 3f;
@@ -290,7 +295,7 @@ public class EnemyController : MonoBehaviour
 		_playerHealth.TakeDamage(new DamageInfo(_attack.Damage, _player.position, direction, 0f, gameObject));
 		if (_playerHealth.Current >= before) return false;
 
-		if (Data.AttackHitClip != null) AudioSource.PlayClipAtPoint(Data.AttackHitClip, transform.position);
+		if (Data.AttackHitClip != null) OneShotSound.PlayAt(Data.AttackHitClip, transform.position, Output);
 		// the bite sprays just in front of the camera, between it and the enemy, so the player sees it
 		Camera view = Camera.main;
 		Vector3 eye = view != null ? view.transform.position : _player.position + Vector3.up * 1.5f;

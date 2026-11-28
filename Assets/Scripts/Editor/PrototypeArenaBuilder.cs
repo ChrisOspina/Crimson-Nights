@@ -206,6 +206,11 @@ public static class PrototypeArenaBuilder
 		Transform cameraRoot = BuildScene(enemyPrefab, healthPickup, healthKitPickup, ammoPickup, floorMat, wallMat, coverMat);
 		SetupCameras(cameraRoot);
 
+		// saved volumes, and every sound into the mixer (prefabs and this scene)
+		GameObject arena = GameObject.Find(ArenaRootName);
+		if (arena != null) GetOrAdd<MixerVolumes>(arena).Mixer = AudioMixerRouting.LoadMixer();
+		AudioMixerRouting.RouteAll();
+
 		EditorSceneManager.MarkSceneDirty(scene);
 		EditorSceneManager.SaveScene(scene);
 		Debug.Log("[PrototypeArenaBuilder] Prototype arena built into " + ScenePath);

@@ -1,9 +1,13 @@
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Loops a breathing clip while the player's health is low, getting louder as health drops.
 [RequireComponent(typeof(Health))]
 public class LowHealthBreathing : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public AudioClip BreathingClip;
 	[Tooltip("Breathing starts below this fraction of max health")]
 	[Range(0f, 1f)] public float Threshold = 0.35f;
@@ -21,6 +25,7 @@ public class LowHealthBreathing : MonoBehaviour
 	{
 		_health = GetComponent<Health>();
 		_audioSource = gameObject.AddComponent<AudioSource>();
+		_audioSource.outputAudioMixerGroup = Output;
 		_audioSource.playOnAwake = false;
 		_audioSource.spatialBlend = 0f;
 		_audioSource.loop = true;

@@ -1,10 +1,14 @@
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Prototype health/ammo pickup. Walk through it to collect; ignored while the player is already full.
 // Placed pickups respawn after RespawnTime; enemy drops set RespawnTime to 0 so they're used up.
 [RequireComponent(typeof(SphereCollider))]
 public class Pickup : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public enum Kind { Health, Ammo }
 
 	public Kind Type = Kind.Health;
@@ -71,7 +75,7 @@ public class Pickup : MonoBehaviour
 
 		if (!TryApply(other.gameObject)) return;
 
-		if (PickupClip != null) AudioSource.PlayClipAtPoint(PickupClip, transform.position);
+		OneShotSound.PlayAt(PickupClip, transform.position, Output);
 
 		if (RespawnTime > 0f)
 		{

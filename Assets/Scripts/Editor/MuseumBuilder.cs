@@ -26,6 +26,7 @@ using UnityEngine.Rendering.Universal;
 public static class MuseumBuilder
 {
 	private const string ScenePath = "Assets/Scenes/Museum.unity";
+	private const string MainMenuScenePath = "Assets/Scenes/MainMenu.unity";
 	private const string RootName = "Museum";
 
 	private const string EnvironmentMaterialFolder = "Assets/Materials/Environment";
@@ -144,6 +145,10 @@ public static class MuseumBuilder
 		PrototypeArenaBuilder.SetupCameras(player.transform.Find("PlayerCameraRoot"));
 		Camera.main.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
+		// saved volumes, and every sound into the mixer (prefabs and this scene)
+		root.gameObject.AddComponent<MixerVolumes>().Mixer = AudioMixerRouting.LoadMixer();
+		AudioMixerRouting.RouteAll();
+
 		AddSceneToBuildSettings();
 		EditorSceneManager.MarkSceneDirty(scene);
 		EditorSceneManager.SaveScene(scene);
@@ -166,12 +171,14 @@ public static class MuseumBuilder
 		return scene;
 	}
 
-	// first in the build, so a build starts in the museum; the arena stays in as a combat test
+	// straight after the title screen (first if there's none yet), so a build starts at the menu and Play goes
+	// to the museum; the arena stays in as a combat test
 	private static void AddSceneToBuildSettings()
 	{
 		var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
 		scenes.RemoveAll(s => s.path == ScenePath);
-		scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
+		int menu = scenes.FindIndex(s => s.path == MainMenuScenePath);
+		scenes.Insert(menu + 1, new EditorBuildSettingsScene(ScenePath, true));
 		EditorBuildSettings.scenes = scenes.ToArray();
 	}
 

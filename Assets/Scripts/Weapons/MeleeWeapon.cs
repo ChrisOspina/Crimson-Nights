@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Off-hand punches. Tapping melee chains MeleeData.LightCombo (jab, cross, hook finisher) as long as each
 // press follows within the combo window. Holding past MeleeData.HeavyHoldTime cocks the fist back and
@@ -10,6 +11,9 @@ using UnityEngine;
 [RequireComponent(typeof(StarterAssetsInputs))]
 public class MeleeWeapon : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public const string WeaponName = "Fists";
 
 	public MeleeData Data;
@@ -54,6 +58,7 @@ public class MeleeWeapon : MonoBehaviour
 		_input = GetComponent<StarterAssetsInputs>();
 		_dodge = GetComponent<PlayerDodge>();
 		_audioSource = gameObject.AddComponent<AudioSource>();
+		_audioSource.outputAudioMixerGroup = Output;
 		_audioSource.playOnAwake = false;
 		_audioSource.spatialBlend = 0f;
 

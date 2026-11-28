@@ -1,6 +1,7 @@
 using System;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Quick dash with i-frames (RMB / gamepad South) in the move direction, or backwards when standing still.
 // Dodging just before an enemy strike lands is a perfect dodge: slow motion, the attacker staggers,
@@ -10,6 +11,9 @@ using UnityEngine;
 [RequireComponent(typeof(Health))]
 public class PlayerDodge : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public DodgeData Data;
 
 	public bool IsDodging { get; private set; }
@@ -43,6 +47,7 @@ public class PlayerDodge : MonoBehaviour
 		_health = GetComponent<Health>();
 
 		_audioSource = gameObject.AddComponent<AudioSource>();
+		_audioSource.outputAudioMixerGroup = Output;
 		_audioSource.playOnAwake = false;
 		_audioSource.spatialBlend = 0f;
 	}

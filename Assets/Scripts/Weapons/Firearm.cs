@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 // Hitscan firearm (revolver, relic shotgun). Fires from the centre of the screen, reloads with R or
 // automatically when empty. Reloads draw from a limited reserve, which ammo pickups refill.
@@ -10,6 +11,9 @@ using UnityEngine;
 [RequireComponent(typeof(StarterAssetsInputs))]
 public class Firearm : MonoBehaviour
 {
+	[Tooltip("Mixer group its sounds play through (filled in by Tools > Crimson Nights > Route Audio To Mixer)")]
+	public AudioMixerGroup Output;
+
 	public FirearmData Data;
 	[Tooltip("Viewmodel that kicks back when firing")]
 	public Transform Viewmodel;
@@ -59,6 +63,7 @@ public class Firearm : MonoBehaviour
 		_dodge = GetComponent<PlayerDodge>();
 		_controller = GetComponent<CharacterController>();
 		_audioSource = gameObject.AddComponent<AudioSource>();
+		_audioSource.outputAudioMixerGroup = Output;
 		_audioSource.playOnAwake = false;
 		_audioSource.spatialBlend = 0f;
 
@@ -189,7 +194,7 @@ public class Firearm : MonoBehaviour
 		}
 		_pelletHits.Clear();
 
-		if (anyHit && Data.ImpactClip != null) AudioSource.PlayClipAtPoint(Data.ImpactClip, firstHitPoint);
+		if (anyHit && Data.ImpactClip != null) OneShotSound.PlayAt(Data.ImpactClip, firstHitPoint, Output);
 
 		StartCoroutine(FlashMuzzle());
 		FX.Spawn(Data.MuzzleFX, Muzzle);
