@@ -26,7 +26,6 @@ using UnityEngine.Rendering.Universal;
 public static class MuseumBuilder
 {
 	private const string ScenePath = "Assets/Scenes/Museum.unity";
-	private const string MainMenuScenePath = "Assets/Scenes/MainMenu.unity";
 	private const string RootName = "Museum";
 
 	private const string EnvironmentMaterialFolder = "Assets/Materials/Environment";
@@ -71,6 +70,9 @@ public static class MuseumBuilder
 	private const string ArchiveMusic = MusicFolder + "WM Abode of the Immortal B.wav";
 
 	private const int IgnoreRaycastLayer = PrototypeArenaBuilder.IgnoreRaycastLayer;
+	private const string ChalicePath = "Assets/ThirdParty/Props/CobraGamesAssets/Stylized_Dungeon_Props_Pack/Prefabs/Props/Chalice.prefab";
+	// the relic pickup: the key chime, since a relic is the same kind of "you found something" moment
+	private const string RelicClip = "litupsubway-key-collect-sfx-522219.mp3";
 
 	// room extents (metres). The gallery's dais and the wing floor are 1.8 m up
 	private const float CorridorHeight = 4.5f;
@@ -171,15 +173,10 @@ public static class MuseumBuilder
 		return scene;
 	}
 
-	// straight after the title screen (first if there's none yet), so a build starts at the menu and Play goes
-	// to the museum; the arena stays in as a combat test
+	// level 1, straight after the title screen (BuildOrder keeps the whole list in play order)
 	private static void AddSceneToBuildSettings()
 	{
-		var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-		scenes.RemoveAll(s => s.path == ScenePath);
-		int menu = scenes.FindIndex(s => s.path == MainMenuScenePath);
-		scenes.Insert(menu + 1, new EditorBuildSettingsScene(ScenePath, true));
-		EditorBuildSettings.scenes = scenes.ToArray();
+		BuildOrder.Add(ScenePath);
 	}
 
 	private static void ClearPreviousBuild()
@@ -723,10 +720,28 @@ public static class MuseumBuilder
 		{
 			AudioSource shatter = AddSound(room, "PortraitShatter", new Vector3(0f, floor + 2.4f, 38.2f), GlassBreakClip, 1f, 2f, 30f, false);
 			AddGlassBurst(shatter.transform, Vector3.back, 50);
+			// her reward: the way on through the frame, and her relic on the floor where she stepped down
+			var reward = new GameObject("CountessReward");
+			reward.transform.SetParent(room, false);
+			exit.transform.SetParent(reward.transform, true);
+			exit.SetActive(true);
+			var bloodStep = AssetDatabase.LoadAssetAtPath<RelicData>(PrototypeArenaBuilder.BloodStepRelicPath);
+			if (bloodStep != null)
+			{
+				CreateRelicPickup(reward.transform, bloodStep, new Vector3(0f, floor, portraitFront - CountessSpawnClearance - 1f),
+					PrototypeArenaBuilder.GetOrCreateRelicMaterial("Relic_BloodStep", new Color(0.35f, 0.02f, 0.03f), new Color(0.9f, 0.05f, 0.05f)),
+					new Color(1f, 0.15f, 0.1f));
+			}
+			else
+			{
+				Debug.LogWarning("[MuseumBuilder] No Blood Step relic at " + PrototypeArenaBuilder.BloodStepRelicPath + "; run Build Prototype Arena first.");
+			}
+			reward.SetActive(false);
+
 			Encounter boss = CreateEncounter(room, "CountessEncounter", new Vector3(0f, floor + 1.5f, 33f), new Vector3(12f, 3f, 1.5f), countessPrefab,
 				new[] { new Vector3(0f, floor, portraitFront - CountessSpawnClearance) }, archiveDoor,
 				"The portrait's glass bursts outwards. Something climbs down out of the frame.",
-				"The Countess falls, and stays down. Cold air is breathing out of her empty frame.", exit, new[] { shatter });
+				"The Countess falls, and stays down. Something on the floor where she fell is still beating.", reward, new[] { shatter });
 			boss.MoveRewardToLastKill = false;
 		}
 	}
@@ -919,11 +934,67 @@ public static class MuseumBuilder
 		// the torn line of the museum charter (Exhibit VII)
 		exit.Subtitle = "\"...and nothing below the house is to be\"";
 		exit.Footer = "End of the demo";
+		// on to level 2 once it exists; until then the frame is the end of the demo
+		string next = GameProgress.LevelScenes[1];
+		if (AssetDatabase.LoadAssetAtPath<SceneAsset>(BuildOrder.PathOf(next)) != null) exit.NextScene = next;
 		go.SetActive(false);
 		return go;
 	}
 
 	// inactive until an Encounter reveals it: the rust key, bobbing and turning, with a warm glow
+	// a relic bobbing over the floor in its own glow, active (callers hide it under a reward)
+	private static GameObject CreateRelicPickup(Transform parent, RelicData relic, Vector3 position, Material material, Color glowColor)
+	{
+		var root = new GameObject("RelicPickup_" + relic.name);
+		root.layer = IgnoreRaycastLayer;
+		root.transform.SetParent(parent, false);
+		root.transform.position = position;
+		var trigger = root.AddComponent<SphereCollider>();
+		trigger.isTrigger = true;
+		trigger.center = new Vector3(0f, 0.9f, 0f);
+		trigger.radius = 0.45f;
+
+		var visual = new GameObject("Visual").transform;
+		visual.gameObject.layer = IgnoreRaycastLayer;
+		visual.SetParent(root.transform, false);
+		visual.localPosition = new Vector3(0f, 0.9f, 0f);
+
+		var source = AssetDatabase.LoadAssetAtPath<GameObject>(ChalicePath);
+		if (source != null)
+		{
+			GameObject model = CopyModel(source, visual);
+			model.transform.localPosition = Vector3.zero;
+			Bounds bounds = LocalBounds(model, visual);
+			float longest = Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z);
+			float scale = longest > 0f ? 0.35f / longest : 1f;
+			model.transform.localScale *= scale;
+			model.transform.localPosition = -bounds.center * scale;
+			foreach (Transform t in model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = IgnoreRaycastLayer;
+			foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+			if (material != null) SetMaterials(model, material);
+		}
+		else
+		{
+			Debug.LogWarning("[MuseumBuilder] Relic model not found at " + ChalicePath + ", the relic will only show its glow.");
+		}
+
+		var glow = new GameObject("Glow").AddComponent<Light>();
+		glow.gameObject.layer = IgnoreRaycastLayer;
+		glow.transform.SetParent(visual, false);
+		glow.type = LightType.Point;
+		glow.color = glowColor;
+		glow.intensity = 2f;
+		glow.range = 3f;
+		glow.shadows = LightShadows.None;
+
+		SetStatic(root, false);
+		var pickup = root.AddComponent<RelicPickup>();
+		pickup.Relic = relic;
+		pickup.Visual = visual;
+		pickup.PickupClip = PrototypeArenaBuilder.LoadClip(RelicClip);
+		return root;
+	}
+
 	private static GameObject CreateKeyPickup(Transform parent, KeyData key, Vector3 position)
 	{
 		var root = new GameObject("KeyPickup_" + key.name);

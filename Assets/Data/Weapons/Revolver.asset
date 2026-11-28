@@ -20,6 +20,9 @@ MonoBehaviour:
   HitMask:
     serializedVersion: 2
     m_Bits: 4294967039
+  SilverRelic: {fileID: 11400000, guid: ba0ad34effbdadb4581be825527e2bbd, type: 2}
+  SilverStagger: 25
+  SilverPierce: 1
   PelletCount: 1
   SpreadAngle: 0
   FireInterval: 0.25
@@ -32,6 +35,8 @@ MonoBehaviour:
   TracerDuration: 0.05
   KickDistance: 0.08
   KickAngle: 8
+  MuzzleFX: {fileID: 6798352322803561953, guid: b943601c6da3db541887de30b5147fe5, type: 3}
+  ImpactFX: {fileID: 124768628979207005, guid: 30fc190410fd6914e885d7e5dbabf04a, type: 3}
   CasingPrefab: {fileID: 796905792676531492, guid: 8324c0dd94cce414bac8d306804ab1ea, type: 3}
   RoundIcon: {fileID: 21300000, guid: 32f4efed0be9504419e1dc224cbd2cd1, type: 3}
   EjectSpeed: {x: 2, y: 1.5}

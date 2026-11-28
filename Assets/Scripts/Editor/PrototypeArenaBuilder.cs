@@ -6,13 +6,15 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.AI;
 
-// Builds the Phase 1 combat prototype into Level1: layers, data assets, the cube enemy prefab,
+// Builds the Phase 1 combat prototype into TestArena (renamed from Level1, and before that SampleScene): layers, data assets, the cube enemy prefab,
 // health/ammo pickup prefabs, player combat components, the arena geometry, NavMesh, enemy spawner,
 // placed pickups and a Cinemachine 3 camera rig.
 // Safe to re-run: the arena root is rebuilt, existing assets are reused rather than overwritten.
 public static class PrototypeArenaBuilder
 {
-	private const string ScenePath = "Assets/Scenes/Level1.unity";
+	private const string ScenePath = "Assets/Scenes/TestArena.unity";
+	// the arena's old name: renamed in place (same GUID) the first time the builder runs
+	private const string OldScenePath = "Assets/Scenes/Level1.unity";
 	internal const string PlayerPrefabPath = "Assets/ThirdParty/Player/StarterAssets/FirstPersonController/Prefabs/PlayerCapsule.prefab";
 	internal const string EnemyPrefabPath = "Assets/Prefabs/Enemies/VampireThrall_Proto.prefab";
 	// small common heal (the jar) and big rare heal (the kit)
@@ -25,6 +27,8 @@ public static class PrototypeArenaBuilder
 	private const string EnemyDataPath = "Assets/Data/Enemies/VampireThrall_Proto.asset";
 	private const string DodgeDataPath = "Assets/Data/Player/Dodge.asset";
 	private const string StyleDataPath = "Assets/Data/Player/Style.asset";
+	internal const string BloodStepRelicPath = "Assets/Data/Relics/BloodStep.asset";
+	internal const string SilverRoundsRelicPath = "Assets/Data/Relics/SilverRounds.asset";
 	// gun models from Low Poly Weapons VOL.1; the cube viewmodels are used if these are missing
 	private const string RevolverModelPath = "Assets/ThirdParty/Weapons/Low Poly Weapons VOL.1/Prefabs/M1911.prefab";
 	private const string ShotgunModelPath = "Assets/ThirdParty/Weapons/Low Poly Weapons VOL.1/Prefabs/Bennelli_M4.prefab";
@@ -60,6 +64,27 @@ public static class PrototypeArenaBuilder
 	// the Countess (Phase 4 mini-boss): the same model, taller, in the pack's pale blue-skinned set. Built by
 	// BuildCountessPrefab, which the museum builder calls
 	internal const string CountessPrefabPath = "Assets/Prefabs/Enemies/Countess.prefab";
+
+	// Phase 5 enemies
+	internal const string GuardianPrefabPath = "Assets/Prefabs/Enemies/Guardian.prefab";
+	internal const string BatSwarmPrefabPath = "Assets/Prefabs/Enemies/BatSwarm.prefab";
+	internal const string BloodKnightPrefabPath = "Assets/Prefabs/Enemies/BloodKnight.prefab";
+	private const string GuardianDataPath = "Assets/Data/Enemies/Guardian.asset";
+	private const string BatSwarmDataPath = "Assets/Data/Enemies/BatSwarm.asset";
+	private const string BloodKnightDataPath = "Assets/Data/Enemies/BloodKnight.asset";
+	private const string GargoylePrefabPath = "Assets/ThirdParty/Props/FelineGargoyle/Prefabs/FelineGargoyle.prefab";
+	private const string GargoyleMaterialPath = "Assets/ThirdParty/Props/FelineGargoyle/Materials/PBS_FGARGOYLE.mat";
+	private const string EnemyMaterialFolder = "Assets/Materials/Enemies";
+	private const string GuardianMaterialPath = EnemyMaterialFolder + "/Guardian_Stone.mat";
+	private const string BatMaterialPath = EnemyMaterialFolder + "/Bat.mat";
+	private const string BloodKnightSkinPath = EnemyMaterialFolder + "/BloodKnight_Skin.mat";
+	private const string BloodKnightClothPath = EnemyMaterialFolder + "/BloodKnight_Cloth.mat";
+	private const string StoneCrumblePath = "Assets/Prefabs/FX/Stone_Crumble.prefab";
+	private const float GuardianHeight = 1.7f;
+	// turns the gargoyle to face +Z (the way EnemyController faces); check it visually
+	private const float GuardianModelYaw = 0f;
+	private const float BloodKnightHeight = 2.4f;
+	private const float BloodKnightHue = 330f;
 	private const string CountessDataPath = "Assets/Data/Enemies/Countess.asset";
 	private const float CountessHeight = 2.15f;
 	private const string CountessSkinSourcePath = VampireFolder + "Materials/M_Vampire Material.mat";
@@ -108,6 +133,9 @@ public static class PrototypeArenaBuilder
 			Debug.LogError("[PrototypeArenaBuilder] Exit Play Mode first.");
 			return;
 		}
+
+		if (!MigrateArenaScene()) return;
+		BuildOrder.Add(ScenePath);
 
 		var scene = EditorSceneManager.GetActiveScene();
 		if (scene.path != ScenePath)
@@ -197,7 +225,23 @@ public static class PrototypeArenaBuilder
 		if (enemyData.HealthDrop == null) enemyData.HealthDrop = healthPickup;
 		if (enemyData.MajorHealthDrop == null) enemyData.MajorHealthDrop = healthKitPickup;
 		EditorUtility.SetDirty(enemyData);
+		// the Phase 5 enemies (test waves below)
+		GameObject guardianPrefab = BuildGuardianPrefab(impactSparks);
+		GameObject batSwarmPrefab = BuildBatSwarmPrefab();
+		GameObject bloodKnightPrefab = BuildBloodKnightPrefab();
+
 		DodgeData dodgeData = GetOrCreateAsset<DodgeData>(DodgeDataPath, out _);
+
+		// relics (made once, so their text can be edited): the systems they change hold the tuning
+		RelicData bloodStep = GetOrCreateRelic(BloodStepRelicPath, "blood-step", "Blood Step",
+			"The Countess's heart, still beating. Your dodges carry further, and a perfect dodge bursts in blood around you.");
+		RelicData silverRounds = GetOrCreateRelic(SilverRoundsRelicPath, "silver-rounds", "Silver Rounds",
+			"The Huntsman's own ammunition. Revolver shots stagger harder and pass through the first enemy they hit.");
+		if (dodgeData.BloodStep == null) dodgeData.BloodStep = bloodStep;
+		if (dodgeData.BloodStepFX == null) dodgeData.BloodStepFX = enemyData.DeathFX;
+		EditorUtility.SetDirty(dodgeData);
+		if (revolverData.SilverRelic == null) revolverData.SilverRelic = silverRounds;
+		EditorUtility.SetDirty(revolverData);
 		StyleData styleData = GetOrCreateAsset<StyleData>(StyleDataPath, out _);
 
 		SetupPlayerPrefab(revolverData, shotgunData, meleeData, dodgeData, styleData, revolverMat, woodMat, fistMat);
@@ -205,6 +249,20 @@ public static class PrototypeArenaBuilder
 
 		Transform cameraRoot = BuildScene(enemyPrefab, healthPickup, healthKitPickup, ammoPickup, floorMat, wallMat, coverMat);
 		SetupCameras(cameraRoot);
+
+		// test waves: thralls, then each new enemy alone, then all of them together (which repeats)
+		var spawner = Object.FindAnyObjectByType<EnemySpawner>();
+		if (spawner != null)
+		{
+			spawner.Waves = new[]
+			{
+				Wave(enemyPrefab, enemyPrefab, enemyPrefab),
+				Wave(guardianPrefab, guardianPrefab),
+				Wave(batSwarmPrefab),
+				Wave(bloodKnightPrefab),
+				Wave(bloodKnightPrefab, guardianPrefab, batSwarmPrefab, enemyPrefab, enemyPrefab),
+			};
+		}
 
 		// saved volumes, and every sound into the mixer (prefabs and this scene)
 		GameObject arena = GameObject.Find(ArenaRootName);
@@ -250,6 +308,36 @@ public static class PrototypeArenaBuilder
 		material = new Material(Shader.Find(shaderName));
 		material.SetColor("_BaseColor", color);
 		AssetDatabase.CreateAsset(material, path);
+		return material;
+	}
+
+	private static RelicData GetOrCreateRelic(string path, string id, string displayName, string description)
+	{
+		RelicData relic = GetOrCreateAsset<RelicData>(path, out bool created);
+		if (created)
+		{
+			relic.Id = id;
+			relic.DisplayName = displayName;
+			relic.Description = description;
+			EditorUtility.SetDirty(relic);
+		}
+		return relic;
+	}
+
+	// a URP/Lit material for relic models (their packs' own materials are Built-in): dark metal glowing in
+	// `glow`. Made once
+	internal static Material GetOrCreateRelicMaterial(string name, Color baseColor, Color glow)
+	{
+		Material material = GetOrCreateMaterial(name, LitShader, baseColor);
+		if (!material.IsKeywordEnabled("_EMISSION"))
+		{
+			material.SetFloat("_Metallic", 0.8f);
+			material.SetFloat("_Smoothness", 0.7f);
+			material.EnableKeyword("_EMISSION");
+			material.SetColor("_EmissionColor", glow);
+			material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+			EditorUtility.SetDirty(material);
+		}
 		return material;
 	}
 
@@ -644,6 +732,351 @@ public static class PrototypeArenaBuilder
 		return prefab;
 	}
 
+	// ---------------------------------------------------------------- Phase 5 enemies (Guardian, bat swarm, Blood Knight)
+
+	// The Guardian: a gargoyle statue that moves only while unseen (StatueGuardian). Its data is made once (so
+	// Inspector tuning sticks); the prefab is made if missing and its statue model rebuilt on every run
+	internal static GameObject BuildGuardianPrefab(GameObject hitFX)
+	{
+		var thrallData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyDataPath);
+		var source = AssetDatabase.LoadAssetAtPath<GameObject>(GargoylePrefabPath);
+		if (thrallData == null || source == null)
+		{
+			Debug.LogWarning("[PrototypeArenaBuilder] Thrall data or the gargoyle model (" + GargoylePrefabPath + ") missing, so no Guardian.");
+			return null;
+		}
+
+		EnemyData data = GetOrCreateAsset<EnemyData>(GuardianDataPath, out bool created);
+		if (created) ApplyGuardianDefaults(data, thrallData, hitFX, GetOrCreateStoneCrumblePrefab(StoneCrumblePath));
+		EditorUtility.SetDirty(data);
+
+		bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(GuardianPrefabPath) != null;
+		EnsureFolder(System.IO.Path.GetDirectoryName(GuardianPrefabPath).Replace('\\', '/'));
+		GameObject root = exists ? PrefabUtility.LoadPrefabContents(GuardianPrefabPath) : new GameObject("Guardian");
+		try
+		{
+			root.layer = EnemyLayer;
+			var controller = GetOrAdd<EnemyController>(root);
+			controller.Data = data;
+			controller.Body = null;
+			GetOrAdd<StatueGuardian>(root);
+
+			Transform old = root.transform.Find("Visual");
+			if (old != null) Object.DestroyImmediate(old.gameObject);
+			var visual = new GameObject("Visual").transform;
+			visual.SetParent(root.transform, false);
+			GameObject model = Object.Instantiate(source, visual);
+			model.name = "Model";
+			model.transform.localRotation = Quaternion.Euler(0f, GuardianModelYaw, 0f) * source.transform.localRotation;
+			foreach (Collider c in model.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+			foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+			{
+				t.gameObject.layer = EnemyLayer;
+				t.gameObject.isStatic = false;
+			}
+			Material stone = GetOrCreateGuardianMaterial();
+			foreach (Renderer r in model.GetComponentsInChildren<Renderer>(true))
+			{
+				var materials = new Material[r.sharedMaterials.Length];
+				for (int i = 0; i < materials.Length; i++) materials[i] = stone;
+				r.sharedMaterials = materials;
+			}
+
+			// scaled to GuardianHeight, standing on the root and centred over it
+			Bounds bounds = ModelBounds(model, root.transform);
+			float scale = bounds.size.y > 0f ? GuardianHeight / bounds.size.y : 1f;
+			model.transform.localScale *= scale;
+			model.transform.localPosition = new Vector3(-bounds.center.x, -bounds.min.y, -bounds.center.z) * scale;
+			float radius = Mathf.Clamp(Mathf.Max(bounds.size.x, bounds.size.z) * scale * 0.4f, 0.35f, 0.8f);
+
+			controller.Visual = visual;
+			var capsule = GetOrAdd<CapsuleCollider>(root);
+			capsule.center = new Vector3(0f, GuardianHeight * 0.5f, 0f);
+			capsule.height = GuardianHeight;
+			capsule.radius = radius;
+
+			var agent = root.GetComponent<NavMeshAgent>();
+			agent.radius = radius;
+			agent.height = GuardianHeight;
+			agent.baseOffset = 0f;
+			agent.angularSpeed = 900f;
+			agent.speed = data.MoveSpeed;
+
+			PrefabUtility.SaveAsPrefabAsset(root, GuardianPrefabPath);
+		}
+		finally
+		{
+			if (exists) PrefabUtility.UnloadPrefabContents(root);
+			else Object.DestroyImmediate(root);
+		}
+		return AssetDatabase.LoadAssetAtPath<GameObject>(GuardianPrefabPath);
+	}
+
+	private static void ApplyGuardianDefaults(EnemyData data, EnemyData thrall, GameObject hitFX, GameObject deathFX)
+	{
+		data.MaxHealth = 150f;
+		data.MoveSpeed = 7.5f;
+		data.Acceleration = 40f;
+		data.DetectionRange = 30f;
+		// quick, because it only ever swings while the player isn't looking
+		data.Strike = new EnemyData.Attack
+		{
+			MaxRange = 1.9f,
+			ReachGrace = 0.5f,
+			Angle = 70f,
+			WindUpTime = 0.3f,
+			Damage = 22f,
+			RecoverTime = 0.7f,
+			StaggerThreshold = 40f,
+			TelegraphColor = new Color(1f, 0.6f, 0.2f),
+		};
+		// no lunge: it never gets a clear run while watched
+		data.Lunge = new EnemyData.Attack { MinRange = 0f, MaxRange = 0f, Cooldown = 999f };
+		data.StaggerTime = 0.5f;
+		data.BaseStaggerThreshold = 40f;
+		data.KnockbackScale = 0.1f;
+		data.AttackHitClip = LoadClip("dragon-studio-hard-punch-sfx-515251.mp3");
+		data.ShriekClips = new AudioClip[0];
+		data.HitFX = hitFX;
+		data.DeathFX = deathFX;
+		data.BiteFX = null;
+		data.TintProperty = "_BaseColor";
+		data.BodyColor = Color.white;
+		data.HitFlashColor = new Color(1f, 0.8f, 0.6f);
+		data.CorpseTime = 0f;
+		CopyDrops(data, thrall);
+	}
+
+	// The bat swarm: BatSwarm with its own data (made once). The prefab is made if missing; its references are
+	// set on every run, the rest (count, flight) stays as tuned
+	internal static GameObject BuildBatSwarmPrefab()
+	{
+		var thrallData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyDataPath);
+		if (thrallData == null) return null;
+
+		EnemyData data = GetOrCreateAsset<EnemyData>(BatSwarmDataPath, out bool created);
+		if (created) ApplyBatDefaults(data, thrallData);
+		EditorUtility.SetDirty(data);
+
+		bool exists = AssetDatabase.LoadAssetAtPath<GameObject>(BatSwarmPrefabPath) != null;
+		EnsureFolder(System.IO.Path.GetDirectoryName(BatSwarmPrefabPath).Replace('\\', '/'));
+		GameObject root = exists ? PrefabUtility.LoadPrefabContents(BatSwarmPrefabPath) : new GameObject("BatSwarm");
+		try
+		{
+			var swarm = GetOrAdd<BatSwarm>(root);
+			swarm.Data = data;
+			swarm.BatMaterial = GetOrCreateBatMaterial();
+			PrefabUtility.SaveAsPrefabAsset(root, BatSwarmPrefabPath);
+		}
+		finally
+		{
+			if (exists) PrefabUtility.UnloadPrefabContents(root);
+			else Object.DestroyImmediate(root);
+		}
+		return AssetDatabase.LoadAssetAtPath<GameObject>(BatSwarmPrefabPath);
+	}
+
+	private static void ApplyBatDefaults(EnemyData data, EnemyData thrall)
+	{
+		data.MaxHealth = 1f;
+		data.MoveSpeed = 6f;
+		data.Acceleration = 14f;
+		data.DetectionRange = 25f;
+		data.Strike = new EnemyData.Attack { MaxRange = 0.7f, WindUpTime = 0.45f, Damage = 6f, RecoverTime = 1f };
+		data.Lunge = new EnemyData.Attack { MinRange = 0f, MaxRange = 0f, Cooldown = 999f };
+		data.AttackHitClip = thrall.AttackHitClip;
+		// the thralls' shrieks, pitched up into screeches by the swarm
+		data.ShriekClips = thrall.ShriekClips;
+		data.ShriekVolume = 0.5f;
+		data.HitFX = thrall.HitFX;
+		data.DeathFX = null;
+		data.BiteFX = thrall.BiteFX;
+		CopyDrops(data, thrall);
+		data.DropChance = 0.8f;
+	}
+
+	// The Blood Knight: the vampire model, big, in dark-red copies of the thrall materials, slow and heavy. Data
+	// made once; model rebuilt on every run, like the thrall's
+	internal static GameObject BuildBloodKnightPrefab()
+	{
+		var thrallData = AssetDatabase.LoadAssetAtPath<EnemyData>(EnemyDataPath);
+		if (thrallData == null) return null;
+
+		EnemyData data = GetOrCreateAsset<EnemyData>(BloodKnightDataPath, out bool created);
+		if (created) ApplyBloodKnightDefaults(data, thrallData);
+		EditorUtility.SetDirty(data);
+
+		GetOrCreateEnemyPrefab(BloodKnightPrefabPath, data, GetOrCreateMaterial("Enemy_Thrall", LitShader, Color.white));
+		SetupEnemyModel(BloodKnightPrefabPath, data, BloodKnightHeight,
+			GetOrCreateKnightMaterial(ThrallSkinSourcePath, BloodKnightSkinPath), GetOrCreateKnightMaterial(ThrallClothSourcePath, BloodKnightClothPath));
+
+		GameObject root = PrefabUtility.LoadPrefabContents(BloodKnightPrefabPath);
+		try
+		{
+			root.GetComponent<NavMeshAgent>().radius = 0.65f;
+			PrefabUtility.SaveAsPrefabAsset(root, BloodKnightPrefabPath);
+		}
+		finally
+		{
+			PrefabUtility.UnloadPrefabContents(root);
+		}
+		return AssetDatabase.LoadAssetAtPath<GameObject>(BloodKnightPrefabPath);
+	}
+
+	private static void ApplyBloodKnightDefaults(EnemyData data, EnemyData thrall)
+	{
+		data.MaxHealth = 220f;
+		data.MoveSpeed = 2.6f;
+		data.Acceleration = 12f;
+		data.DetectionRange = 25f;
+		// a long, heavy swing: only a hook, haymaker or close shotgun blast breaks it
+		data.Strike = new EnemyData.Attack
+		{
+			MaxRange = 2.4f,
+			ReachGrace = 0.7f,
+			Angle = 75f,
+			WindUpTime = 0.9f,
+			Damage = 30f,
+			RecoverTime = 1f,
+			StaggerThreshold = 45f,
+			TelegraphColor = new Color(1f, 0.85f, 0.1f),
+		};
+		// the shoulder charge
+		data.Lunge = new EnemyData.Attack
+		{
+			MinRange = 6f,
+			MaxRange = 9f,
+			ReachGrace = 0.6f,
+			Angle = 45f,
+			WindUpTime = 1f,
+			Damage = 35f,
+			RecoverTime = 1.4f,
+			Cooldown = 5f,
+			StaggerThreshold = 60f,
+			TelegraphColor = new Color(1f, 0.3f, 0.05f),
+		};
+		data.LungeOvershoot = 2f;
+		data.LungeMaxDistance = 11f;
+		data.LungeSpeed = 14f;
+		data.LungeHitRadius = 1.4f;
+		data.StaggerTime = 0.5f;
+		data.BaseStaggerThreshold = 20f;
+		data.KnockbackScale = 0.2f;
+		data.AttackHitClip = thrall.AttackHitClip;
+		data.ShriekClips = thrall.ShriekClips;
+		data.HitFX = thrall.HitFX;
+		data.DeathFX = thrall.DeathFX;
+		data.BiteFX = thrall.BiteFX;
+		data.TintProperty = "_FresnelColor";
+		data.BodyColor = new Color(0.3f, 0f, 0.02f);
+		data.HitFlashColor = Color.white;
+		data.CorpseTime = 3f;
+		CopyDrops(data, thrall);
+		data.DropChance = 1f;
+		data.MajorHealthChance = 0.15f;
+	}
+
+	private static void CopyDrops(EnemyData data, EnemyData thrall)
+	{
+		data.AmmoDrop = thrall.AmmoDrop;
+		data.HealthDrop = thrall.HealthDrop;
+		data.MajorHealthDrop = thrall.MajorHealthDrop;
+		data.DropChance = thrall.DropChance;
+		data.BothChance = thrall.BothChance;
+		data.MajorHealthChance = thrall.MajorHealthChance;
+		data.DropLifetime = thrall.DropLifetime;
+	}
+
+	// URP/Lit from the gargoyle's own textures (its material is Built-in Standard, which renders pink)
+	private static Material GetOrCreateGuardianMaterial()
+	{
+		var existing = AssetDatabase.LoadAssetAtPath<Material>(GuardianMaterialPath);
+		if (existing != null) return existing;
+
+		EnsureFolder(EnemyMaterialFolder);
+		var material = new Material(Shader.Find(LitShader));
+		var source = AssetDatabase.LoadAssetAtPath<Material>(GargoyleMaterialPath);
+		if (source != null)
+		{
+			if (source.HasProperty("_MainTex") && source.GetTexture("_MainTex") != null) material.SetTexture("_BaseMap", source.GetTexture("_MainTex"));
+			if (source.HasProperty("_BumpMap") && source.GetTexture("_BumpMap") != null)
+			{
+				material.SetTexture("_BumpMap", source.GetTexture("_BumpMap"));
+				material.EnableKeyword("_NORMALMAP");
+			}
+			if (source.HasProperty("_OcclusionMap") && source.GetTexture("_OcclusionMap") != null)
+			{
+				material.SetTexture("_OcclusionMap", source.GetTexture("_OcclusionMap"));
+				material.EnableKeyword("_OCCLUSIONMAP");
+			}
+		}
+		material.SetColor("_BaseColor", Color.white);
+		material.SetFloat("_Smoothness", 0.2f);
+		AssetDatabase.CreateAsset(material, GuardianMaterialPath);
+		return material;
+	}
+
+	// dark, matte and double-sided (a bat's wings are single triangles)
+	private static Material GetOrCreateBatMaterial()
+	{
+		var existing = AssetDatabase.LoadAssetAtPath<Material>(BatMaterialPath);
+		if (existing != null) return existing;
+
+		EnsureFolder(EnemyMaterialFolder);
+		var material = new Material(Shader.Find(LitShader));
+		material.SetColor("_BaseColor", new Color(0.12f, 0.08f, 0.08f));
+		material.SetFloat("_Smoothness", 0.15f);
+		material.SetFloat("_Cull", 0f);
+		material.doubleSidedGI = true;
+		AssetDatabase.CreateAsset(material, BatMaterialPath);
+		return material;
+	}
+
+	// a copy of a thrall material, re-hued to the Knights' darker red the first time (tweak _Body_HUE there)
+	private static Material GetOrCreateKnightMaterial(string sourcePath, string path)
+	{
+		bool existed = AssetDatabase.LoadAssetAtPath<Material>(path) != null;
+		Material material = GetOrCreateMaterialCopy(sourcePath, path);
+		if (!existed && material != null)
+		{
+			if (material.HasProperty("_Body_HUE")) material.SetFloat("_Body_HUE", BloodKnightHue);
+			EditorUtility.SetDirty(material);
+		}
+		return material;
+	}
+
+	// a statue breaking up: stone chunks that bounce and settle, in a cloud of dust. The chunks are the root,
+	// being the longest-lived
+	private static GameObject GetOrCreateStoneCrumblePrefab(string path)
+	{
+		var existing = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+		if (existing != null) return existing;
+
+		EnsureFolder(System.IO.Path.GetDirectoryName(path).Replace('\\', '/'));
+		var root = new GameObject(System.IO.Path.GetFileNameWithoutExtension(path));
+		Mesh cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+		AddBurst(root, GetOrCreateParticleMaterial("FX_Glass", false, false), 28, 70f, new Vector2(2f, 5f),
+			new Vector2(0.06f, 0.16f), new Vector2(1.8f, 2.6f), new Color(0.45f, 0.43f, 0.4f), new Color(0.3f, 0.29f, 0.27f),
+			1.6f, endSize: 0.9f, collide: true, bounce: 0.2f, mesh: cube);
+
+		var dust = new GameObject("Dust");
+		dust.transform.SetParent(root.transform, false);
+		AddBurst(dust, GetOrCreateParticleMaterial("FX_Dust", false, true), 10, 80f, new Vector2(0.4f, 1.2f),
+			new Vector2(0.3f, 0.6f), new Vector2(1f, 1.6f), new Color(0.4f, 0.38f, 0.35f, 0.5f),
+			new Color(0.55f, 0.52f, 0.48f, 0.35f), -0.05f, endSize: 3f);
+
+		GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
+		Object.DestroyImmediate(root);
+		return prefab;
+	}
+
+	private static EnemySpawner.Wave Wave(params GameObject[] enemies)
+	{
+		return new EnemySpawner.Wave { Enemies = System.Array.FindAll(enemies, e => e != null) };
+	}
+
+	// AddBurst / GetOrCreateParticleMaterial are below
+
 	// A transparent URP particle material lit by nothing, coloured by each particle. `additive` glows (sparks,
 	// flashes), otherwise it alpha-blends (dust, glass). `textured` uses the soft default particle dot; without
 	// it particles are flat shapes (glass shards). Made once
@@ -837,6 +1270,26 @@ public static class PrototypeArenaBuilder
 		ParticleSystem.MainModule main = glass.main;
 		main.playOnAwake = false;
 		main.stopAction = ParticleSystemStopAction.None;
+	}
+
+	// Level1 became TestArena, so the level names can follow play order (Museum is level 1). Renamed through the
+	// AssetDatabase, which keeps the GUID and so every reference to the scene
+	private static bool MigrateArenaScene()
+	{
+		if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) != null) return true;
+		if (AssetDatabase.LoadAssetAtPath<SceneAsset>(OldScenePath) == null)
+		{
+			Debug.LogError($"[PrototypeArenaBuilder] Neither {ScenePath} nor {OldScenePath} exists.");
+			return false;
+		}
+		string error = AssetDatabase.MoveAsset(OldScenePath, ScenePath);
+		if (!string.IsNullOrEmpty(error))
+		{
+			Debug.LogError($"[PrototypeArenaBuilder] Couldn't rename {OldScenePath} to {ScenePath}: {error}");
+			return false;
+		}
+		Debug.Log($"[PrototypeArenaBuilder] Renamed {OldScenePath} to {ScenePath}.");
+		return true;
 	}
 
 	// the mesh bounds of a model's active renderers (skinned ones in their bind pose), in `space`

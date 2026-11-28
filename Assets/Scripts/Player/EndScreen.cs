@@ -68,13 +68,10 @@ public class EndScreen : MonoBehaviour
 		EventSystem.current.SetSelectedGameObject(_playAgain.gameObject);
 	}
 
+	// a new game from level 1 (forgets the save and relics), wherever the run ended
 	private void PlayAgain()
 	{
-		RunStats.Begin();
-		// a scene load doesn't refocus the window, so Starter Assets won't lock the cursor again by itself
-		Cursor.lockState = CursorLockMode.Locked;
-		Cursor.visible = false;
-		SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+		GameProgress.NewGame();
 	}
 
 	private void GoToMainMenu()

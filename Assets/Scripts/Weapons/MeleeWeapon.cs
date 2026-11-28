@@ -190,7 +190,7 @@ public class MeleeWeapon : MonoBehaviour
 			if (health == null || health.gameObject == gameObject || health.IsDead || !_hitThisSwing.Add(health)) continue;
 
 			Vector3 point = _overlapBuffer[i].ClosestPoint(_camera.position);
-			health.TakeDamage(new DamageInfo(damage, point, flatForward, attack.Knockback, gameObject, attack.Stagger));
+			health.TakeDamage(new DamageInfo(damage, point, flatForward, attack.Knockback, gameObject, attack.Stagger, DamageType.Melee));
 			Hit?.Invoke(new AttackHit(health, attack.Name, WeaponName, true, finisher));
 		}
 

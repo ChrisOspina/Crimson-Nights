@@ -22,5 +22,15 @@ MonoBehaviour:
   AttackerStaggerTime: 1.2
   CounterWindow: 1.5
   CounterDamageMultiplier: 2
+  BloodStep: {fileID: 11400000, guid: e541a23077e1c134eb4cdcf3e7d25b8d, type: 2}
+  BloodStepDistanceMultiplier: 1.3
+  BloodStepRadius: 3.5
+  BloodStepDamage: 25
+  BloodStepStagger: 30
+  BloodStepKnockback: 4
+  BloodStepMask:
+    serializedVersion: 2
+    m_Bits: 512
+  BloodStepFX: {fileID: 6172882073668124284, guid: 57bc7f42c91c47c4e95350effcf2f12f, type: 3}
   DodgeClip: {fileID: 0}
   PerfectDodgeClip: {fileID: 0}

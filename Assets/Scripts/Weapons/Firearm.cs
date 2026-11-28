@@ -57,6 +57,13 @@ public class Firearm : MonoBehaviour
 	}
 	private readonly Dictionary<Health, PelletHits> _pelletHits = new Dictionary<Health, PelletHits>();
 
+	// every collider along one pellet, nearest first (a piercing shot keeps going through enemies)
+	private readonly RaycastHit[] _rayHits = new RaycastHit[16];
+	private readonly HashSet<Health> _pelletTargets = new HashSet<Health>();
+	private static readonly IComparer<RaycastHit> NearestFirst = Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
+
+	private bool _silver; // the Silver Rounds relic is owned and this weapon uses it
+
 	private void Awake()
 	{
 		_input = GetComponent<StarterAssetsInputs>();
@@ -87,12 +94,22 @@ public class Firearm : MonoBehaviour
 
 	private void OnEnable()
 	{
+		RefreshRelics();
+		GameProgress.RelicUnlocked += OnRelicUnlocked;
 		// drawn with an empty magazine: start loading straight away
 		if (_camera != null && Ammo <= 0) StartReload();
 	}
 
+	private void OnRelicUnlocked(string relicId) => RefreshRelics();
+
+	private void RefreshRelics()
+	{
+		_silver = Data != null && Data.SilverRelic != null && Data.SilverRelic.Owned;
+	}
+
 	private void OnDisable()
 	{
+		GameProgress.RelicUnlocked -= OnRelicUnlocked;
 		StopAllCoroutines();
 		if (_muzzleFlash != null) _muzzleFlash.SetActive(false);
 
@@ -151,13 +168,25 @@ public class Firearm : MonoBehaviour
 		Vector3 firstHitPoint = Vector3.zero;
 		_pelletHits.Clear();
 
+		// silver goes through enemies (not walls); everything else stops at the first thing it hits
+		int pierce = _silver ? Mathf.Max(0, Data.SilverPierce) : 0;
+
 		for (int i = 0; i < Data.PelletCount; i++)
 		{
 			Vector3 direction = PelletDirection();
 			Vector3 end = origin + direction * Data.Range;
 
-			if (Physics.Raycast(origin, direction, out RaycastHit hit, Data.Range, Data.HitMask, QueryTriggerInteraction.Ignore))
+			int count = Physics.RaycastNonAlloc(origin, direction, _rayHits, Data.Range, Data.HitMask, QueryTriggerInteraction.Ignore);
+			Array.Sort(_rayHits, 0, count, NearestFirst);
+			_pelletTargets.Clear();
+			int passedThrough = 0;
+			for (int h = 0; h < count; h++)
 			{
+				RaycastHit hit = _rayHits[h];
+				Health health = hit.collider.GetComponentInParent<Health>();
+				// another collider of an enemy this pellet already hit
+				if (health != null && !_pelletTargets.Add(health)) continue;
+
 				end = hit.point;
 				if (!anyHit)
 				{
@@ -165,7 +194,6 @@ public class Firearm : MonoBehaviour
 					firstHitPoint = hit.point;
 				}
 
-				Health health = hit.collider.GetComponentInParent<Health>();
 				if (health != null)
 				{
 					_pelletHits.TryGetValue(health, out PelletHits hits);
@@ -175,6 +203,8 @@ public class Firearm : MonoBehaviour
 				}
 
 				SpawnImpact(hit, health != null);
+				if (health == null || passedThrough >= pierce) break;
+				passedThrough++;
 			}
 
 			SpawnTracer(tracerStart, end);
@@ -182,6 +212,7 @@ public class Firearm : MonoBehaviour
 
 		// one damage event per target, with every pellet that hit it added up (so close shotgun blasts stagger)
 		float multiplier = _dodge != null ? _dodge.DamageMultiplier : 1f;
+		float stagger = _silver ? Data.SilverStagger : Data.Stagger;
 		foreach (KeyValuePair<Health, PelletHits> pair in _pelletHits)
 		{
 			if (pair.Key.IsDead) continue;
@@ -189,7 +220,7 @@ public class Firearm : MonoBehaviour
 			Vector3 point = pair.Value.Point;
 			Vector3 direction = (point - origin).normalized;
 			pair.Key.TakeDamage(new DamageInfo(Data.Damage * count * multiplier, point, direction,
-				Data.Knockback * count, gameObject, Data.Stagger * count));
+				Data.Knockback * count, gameObject, stagger * count, _silver ? DamageType.Silver : DamageType.Bullet));
 			Hit?.Invoke(new AttackHit(pair.Key, Data.DisplayName, Data.DisplayName, false, false));
 		}
 		_pelletHits.Clear();

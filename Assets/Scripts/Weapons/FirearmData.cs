@@ -18,6 +18,14 @@ public class FirearmData : ScriptableObject
 	[Tooltip("What the shot can hit. Should exclude the Player layer")]
 	public LayerMask HitMask = ~(1 << 8);
 
+	[Header("Silver Rounds relic (the Huntsman's; revolver only)")]
+	[Tooltip("The relic that turns these on; leave empty on weapons it doesn't change")]
+	public RelicData SilverRelic;
+	[Tooltip("Stagger per hit with silver, instead of Stagger")]
+	public float SilverStagger = 25f;
+	[Tooltip("Enemies a silver shot passes through before it stops")]
+	public int SilverPierce = 1;
+
 	[Header("Spread")]
 	[Tooltip("Rays per shot. 1 for the revolver")]
 	[Min(1)] public int PelletCount = 1;

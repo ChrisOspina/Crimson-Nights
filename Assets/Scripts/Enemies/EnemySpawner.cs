@@ -10,6 +10,16 @@ public class EnemySpawner : MonoBehaviour
 	public Transform[] SpawnPoints;
 	[Tooltip("Enemies per wave; the last entry repeats forever")]
 	public int[] WaveSizes = { 3, 5, 7 };
+
+	[System.Serializable]
+	public class Wave
+	{
+		[Tooltip("One spawn per entry, in turn at each spawn point (a bat swarm counts as one)")]
+		public GameObject[] Enemies;
+	}
+
+	[Tooltip("If set, replaces EnemyPrefab and WaveSizes with mixed waves; the last wave repeats forever")]
+	public Wave[] Waves;
 	public float FirstWaveDelay = 1.5f;
 	public float TimeBetweenWaves = 3f;
 
@@ -36,19 +46,24 @@ public class EnemySpawner : MonoBehaviour
 
 	private void SpawnWave()
 	{
-		if (EnemyPrefab == null || SpawnPoints == null || SpawnPoints.Length == 0) return;
+		if (SpawnPoints == null || SpawnPoints.Length == 0) return;
+		bool mixed = Waves != null && Waves.Length > 0;
+		if (!mixed && EnemyPrefab == null) return;
 
-		int size = WaveSizes[Mathf.Min(CurrentWave, WaveSizes.Length - 1)];
+		Wave wave = mixed ? Waves[Mathf.Min(CurrentWave, Waves.Length - 1)] : null;
+		int size = mixed ? (wave.Enemies != null ? wave.Enemies.Length : 0) : WaveSizes[Mathf.Min(CurrentWave, WaveSizes.Length - 1)];
 		CurrentWave++;
 
 		for (int i = 0; i < size; i++)
 		{
+			GameObject prefab = mixed ? wave.Enemies[i] : EnemyPrefab;
+			if (prefab == null) continue;
 			Transform point = SpawnPoints[i % SpawnPoints.Length];
 			// spread out enemies that share a spawn point
 			Vector2 jitter = Random.insideUnitCircle * 1.5f;
 			Vector3 position = point.position + new Vector3(jitter.x, 0f, jitter.y);
 
-			GameObject enemy = Instantiate(EnemyPrefab, position, point.rotation);
+			GameObject enemy = Instantiate(prefab, position, point.rotation);
 			Health health = enemy.GetComponent<Health>();
 			if (health == null) continue;
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using StarterAssets;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -38,6 +39,10 @@ public class PlayerDodge : MonoBehaviour
 	private float _progress; // eased 0..1 fraction of Distance already moved
 	private float _cooldownEndTime;
 	private float _counterEndTime;
+	private bool _bloodStep; // the Blood Step relic is owned
+	private readonly HashSet<Health> _burstTargets = new HashSet<Health>();
+
+	private float Distance => Data.Distance * (_bloodStep ? Data.BloodStepDistanceMultiplier : 1f);
 
 	private void Awake()
 	{
@@ -52,8 +57,22 @@ public class PlayerDodge : MonoBehaviour
 		_audioSource.spatialBlend = 0f;
 	}
 
+	private void OnEnable()
+	{
+		RefreshRelics();
+		GameProgress.RelicUnlocked += OnRelicUnlocked;
+	}
+
+	private void OnRelicUnlocked(string relicId) => RefreshRelics();
+
+	private void RefreshRelics()
+	{
+		_bloodStep = Data != null && Data.BloodStep != null && Data.BloodStep.Owned;
+	}
+
 	private void OnDisable()
 	{
+		GameProgress.RelicUnlocked -= OnRelicUnlocked;
 		EndDash();
 		if (_health != null) _health.Invulnerable = false;
 	}
@@ -97,7 +116,7 @@ public class PlayerDodge : MonoBehaviour
 		// ease out: fast start, soft stop
 		float eased = 1f - (1f - t) * (1f - t);
 
-		_controller.Move(_direction * ((eased - _progress) * Data.Distance));
+		_controller.Move(_direction * ((eased - _progress) * Distance));
 		_progress = eased;
 
 		if (t >= 1f) EndDash();
@@ -123,8 +142,29 @@ public class PlayerDodge : MonoBehaviour
 		attacker.Stagger(Data.AttackerStaggerTime);
 		SlowMotion.Play(Data.SlowMotionScale, Data.SlowMotionDuration);
 		PlayClip(Data.PerfectDodgeClip);
+		if (_bloodStep) BloodStepBurst();
 		PerfectDodged?.Invoke(attacker);
 		return true;
+	}
+
+	// Blood Step: a perfect dodge bursts in blood, hurting and staggering everything close by
+	private void BloodStepBurst()
+	{
+		Vector3 centre = transform.position + Vector3.up;
+		FX.Spawn(Data.BloodStepFX, centre, Vector3.up);
+
+		_burstTargets.Clear();
+		foreach (Collider hit in Physics.OverlapSphere(centre, Data.BloodStepRadius, Data.BloodStepMask, QueryTriggerInteraction.Ignore))
+		{
+			Health target = hit.GetComponentInParent<Health>();
+			if (target == null || target == _health || target.IsDead || !_burstTargets.Add(target)) continue;
+
+			Vector3 away = target.transform.position - transform.position;
+			away.y = 0f;
+			away = away.sqrMagnitude > 0.0001f ? away.normalized : transform.forward;
+			target.TakeDamage(new DamageInfo(Data.BloodStepDamage, hit.ClosestPoint(centre), away, Data.BloodStepKnockback,
+				gameObject, Data.BloodStepStagger));
+		}
 	}
 
 	private void PlayClip(AudioClip clip)
